@@ -1,34 +1,10 @@
-# ============================================================================
-# GOOGLE CLOUD BUILD - Despliegue de Pollería Gerson en Cloud Run
-# ============================================================================
 timeout: 1200s
-
-options:
-  substitutionOption: ALLOW_LOOSE
-  machineType: 'N1_HIGHCPU_8'
-
 steps:
-  # Paso 1: Build de la imagen Docker
   - name: 'gcr.io/cloud-builders/docker'
-    id: 'Docker Build'
-    args: [
-      'build',
-      '-t', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest',
-      '-t', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:${COMMIT_SHA}',
-      '.'
-    ]
-
-  # Paso 2: Subir imagen a Artifact Registry
+    args: ['build', '-t', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest', '.']
   - name: 'gcr.io/cloud-builders/docker'
-    id: 'Docker Push'
-    args: [
-      'push',
-      'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest'
-    ]
-
-  # Paso 3: Desplegar en Cloud Run
+    args: ['push', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest']
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
-    id: 'Cloud Run Deploy'
     entrypoint: gcloud
     args:
       - 'run'
@@ -49,7 +25,5 @@ steps:
       - '1'
       - '--max-instances'
       - '10'
-
-images:
-  - 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest'
-  - 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:${COMMIT_SHA}'
+      - '--set-env-vars'
+      - 'DATABASE_URL=postgresql://neondb_owner:npg_ybwzNkA98uio@ep-twilight-band-ajmr98xy-pooler.c-3.us-east-2.aws.neon.tech/neondb?sslmode=require&pgbouncer=true,DIRECT_DATABASE_URL=postgresql://neondb_owner:npg_ybwzNkA98uio@ep-twilight-band-ajmr98xy.c-3.us-east-2.aws.neon.tech/neondb?sslmode=require,JWT_SECRET=GersonPollosJWTSecretKeyForProductionEnvironment2026,NODE_ENV=production,NEXT_PUBLIC_APP_URL=https://polleria-gerson-674201269461.us-central1.run.app'

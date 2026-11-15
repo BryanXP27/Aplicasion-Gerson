@@ -5,7 +5,7 @@ import { requireAuth } from "@/lib/middleware-auth"
 export async function GET() {
   const auth = await requireAuth(["Admin", "Cocinero"])
   if ("error" in auth) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status })
+    return NextResponse.json({ error: auth.error }, { status: 401 })
   }
 
   try {
@@ -16,6 +16,7 @@ export async function GET() {
     mañana.setDate(mañana.getDate() + 1)
 
     // Obtener pedidos en cocina (En preparacion y En proceso) del día actual
+    // TODOS los estados se normalizan a mayúsculas con guion bajo para consistencia
     const pedidosRaw = await prisma.pedidos.findMany({
       where: {
         fecha_pedido: {
@@ -23,7 +24,7 @@ export async function GET() {
           lt: mañana,
         },
         estado_pedido: {
-          in: ["EN_PREPARACION", "En preparacion", "EN_PROCESO", "En proceso", "LISTO_PARA_RECOGER", "Listo para recoger"]
+          in: ["EN_PREPARACION", "EN_PROCESO", "LISTO_PARA_RECOGER"],
         }
       },
       include: {

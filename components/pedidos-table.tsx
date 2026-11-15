@@ -280,7 +280,7 @@ export function PedidosTable() {
                       {pedido.estado?.toUpperCase() === "EN_PREPARACION" && (
                         <Button 
                           size="sm" 
-                          onClick={() => cambiarEstadoPedido(pedido, "En proceso")}
+                          onClick={() => cambiarEstadoPedido(pedido, "EN_PROCESO")}
                           className="bg-blue-600 hover:bg-blue-700 text-white"
                         >
                           En Proceso
@@ -290,7 +290,7 @@ export function PedidosTable() {
                       {pedido.estado?.toUpperCase() === "EN_PROCESO" && (
                         <Button 
                           size="sm" 
-                          onClick={() => cambiarEstadoPedido(pedido, "Listo para recoger")}
+                          onClick={() => cambiarEstadoPedido(pedido, "LISTO_PARA_RECOGER")}
                           className="bg-purple-600 hover:bg-purple-700 text-white"
                         >
                           Listo
@@ -300,7 +300,7 @@ export function PedidosTable() {
                       {pedido.estado?.toUpperCase() === "LISTO_PARA_RECOGER" && (
                         <Button 
                           size="sm" 
-                          onClick={() => cambiarEstadoPedido(pedido, "Servido")}
+                          onClick={() => cambiarEstadoPedido(pedido, "SERVIDO")}
                           className="bg-green-600 hover:bg-green-700 text-white"
                         >
                           Servido
@@ -310,7 +310,7 @@ export function PedidosTable() {
                       {pedido.estado?.toUpperCase() === "PAGADO" && (
                         <Button 
                           size="sm" 
-                          onClick={() => cambiarEstadoPedido(pedido, "Completado")}
+                          onClick={() => cambiarEstadoPedido(pedido, "COMPLETADO")}
                           className="bg-cyan-600 hover:bg-cyan-700 text-white"
                         >
                           Completado
@@ -386,7 +386,7 @@ export function PedidosTable() {
                 {pedido.estado?.toUpperCase() === "EN_PREPARACION" && (
                   <Button 
                     size="sm" 
-                    onClick={() => cambiarEstadoPedido(pedido, "En proceso")}
+                    onClick={() => cambiarEstadoPedido(pedido, "EN_PROCESO")}
                     className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs"
                   >
                     En Proceso
@@ -396,7 +396,7 @@ export function PedidosTable() {
                 {pedido.estado?.toUpperCase() === "EN_PROCESO" && (
                   <Button 
                     size="sm" 
-                    onClick={() => cambiarEstadoPedido(pedido, "Listo para recoger")}
+                    onClick={() => cambiarEstadoPedido(pedido, "LISTO_PARA_RECOGER")}
                     className="flex-1 bg-purple-600 hover:bg-purple-700 text-white text-xs"
                   >
                     Listo
@@ -406,7 +406,7 @@ export function PedidosTable() {
                 {pedido.estado?.toUpperCase() === "LISTO_PARA_RECOGER" && (
                   <Button 
                     size="sm" 
-                    onClick={() => cambiarEstadoPedido(pedido, "Servido")}
+                    onClick={() => cambiarEstadoPedido(pedido, "SERVIDO")}
                     className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs"
                   >
                     Servido
@@ -416,7 +416,7 @@ export function PedidosTable() {
                 {pedido.estado?.toUpperCase() === "SERVIDO" && (
                   <Button 
                     size="sm" 
-                    onClick={() => cambiarEstadoPedido(pedido, "Completado")}
+                    onClick={() => cambiarEstadoPedido(pedido, "COMPLETADO")}
                     className="flex-1 bg-gray-600 hover:bg-gray-700 text-white text-xs"
                   >
                     Completado
@@ -426,7 +426,7 @@ export function PedidosTable() {
                 {(pedido.estado?.toUpperCase() === "EN_PREPARACION" || pedido.estado?.toUpperCase() === "EN_PROCESO" || pedido.estado?.toUpperCase() === "LISTO_PARA_RECOGER") && (
                   <Button 
                     size="sm" 
-                    onClick={() => cambiarEstadoPedido(pedido, "Cancelado")}
+                    onClick={() => cambiarEstadoPedido(pedido, "CANCELADO")}
                     className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs"
                   >
                     Cancelar
@@ -449,4 +449,5 @@ export function PedidosTable() {
     </div>
   )
 }
+
 

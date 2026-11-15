@@ -185,6 +185,7 @@ export function MesaCard({ mesa, onUpdate, isAdmin }: MesaCardProps) {
       if (res.ok) {
         alert("Pedido cancelado y mesa liberada exitosamente")
         setPedidoActual(null)
+        verificarPedidoActivo()
         onUpdate()
       } else {
         const error = await res.json()
@@ -398,4 +399,6 @@ export function MesaCard({ mesa, onUpdate, isAdmin }: MesaCardProps) {
     </div>
   )
 }
+
+
 

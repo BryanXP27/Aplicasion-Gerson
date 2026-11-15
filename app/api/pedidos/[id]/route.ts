@@ -101,7 +101,7 @@ export async function PUT(
 
     // CASO 1: Solo actualizar estado
     if (body.estado && !body.detalles) {
-      const nuevoEstado = body.estado.toUpperCase()
+      const nuevoEstado = body.estado.toUpperCase().replace(/\s+/g, '_')
 
       const pedido = await prisma.pedidos.findUnique({
         where: { id_pedido: pedidoId },
