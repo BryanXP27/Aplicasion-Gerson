@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma"
 import { requireAuth, Rol, EstadoPedido, EstadoMesa } from "@/lib/middleware-auth"
 import { computeSubtotal, computeTotal, isValidCustomPrice } from "@/lib/shared/money"
 
+class OrderValidationError extends Error {}
+
 // Obtiene un pedido específico por su ID
 export async function GET(
   request: NextRequest,
@@ -160,18 +162,18 @@ export async function PUT(
         const cantidad = Number(detalle?.cantidad)
 
         if (!Number.isInteger(cantidad) || cantidad <= 0) {
-          throw new Error("Cada detalle debe tener una cantidad entera mayor a cero")
+          throw new OrderValidationError("Cada detalle debe tener una cantidad entera mayor a cero")
         }
 
         if (String(detalle.productoId).startsWith("otro_")) {
           const nombre = String(detalle.nombre || "").trim()
 
           if (nombre.length < 2) {
-            throw new Error("Los productos personalizados deben tener un nombre")
+            throw new OrderValidationError("Los productos personalizados deben tener un nombre")
           }
 
           if (!isValidCustomPrice(detalle.precioUnitario)) {
-            throw new Error("El precio del producto personalizado no es válido")
+            throw new OrderValidationError("El precio del producto personalizado no es válido")
           }
 
           detallesNormalizados.push({
@@ -186,7 +188,7 @@ export async function PUT(
         const productoId = Number(detalle.productoId)
 
         if (!Number.isInteger(productoId)) {
-          throw new Error("Producto inválido en el pedido")
+          throw new OrderValidationError("Producto inválido en el pedido")
         }
 
         const producto = await tx.productos.findUnique({
@@ -195,13 +197,13 @@ export async function PUT(
         })
 
         if (!producto) {
-          throw new Error(`Producto ${productoId} no existe`)
+          throw new OrderValidationError(`Producto ${productoId} no existe`)
         }
 
         const precioUnitario = Number(producto.precio_produc)
 
         if (!Number.isFinite(precioUnitario) || precioUnitario < 0) {
-          throw new Error(`El producto ${producto.nombre_produc} no tiene un precio válido`)
+          throw new OrderValidationError(`El producto ${producto.nombre_produc} no tiene un precio válido`)
         }
 
         stockAjustes.set(productoId, (stockAjustes.get(productoId) || 0) - cantidad)
@@ -224,11 +226,11 @@ export async function PUT(
           })
 
           if (!producto) {
-            throw new Error(`Producto ${productoId} no existe`)
+            throw new OrderValidationError(`Producto ${productoId} no existe`)
           }
 
           if (producto.controlar_stock && Number(producto.stock_produc) + ajuste < 0) {
-            throw new Error(
+            throw new OrderValidationError(
               `Stock insuficiente para ${producto.nombre_produc}. Disponible: ${producto.stock_produc}`
             )
           }
@@ -272,6 +274,10 @@ export async function PUT(
       total: nuevoTotal,
     })
   } catch (error) {
+    if (error instanceof OrderValidationError) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+
     console.error("Error actualizando pedido:", error)
     return NextResponse.json({ error: "Error al actualizar pedido" }, { status: 500 })
   }

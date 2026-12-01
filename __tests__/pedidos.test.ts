@@ -1,5 +1,5 @@
 import { POST } from '../app/api/pedidos/route';
-import { DELETE } from '../app/api/pedidos/[id]/route';
+import { DELETE, PUT } from '../app/api/pedidos/[id]/route';
 import { NextRequest } from 'next/server';
 import { prisma } from '../lib/prisma';
 import { PrismaClient } from '@prisma/client';
@@ -253,5 +253,71 @@ describe('Automatización de Pruebas de Caja Blanca - Pedidos (Jest)', () => {
       where: { id_mesa: 5 },
       data: { estado_mesa: 'Libre' }
     }));
+  });
+
+  // CP-06: al editar, el precio también sale de la base
+  it('testEditarPedido_precioClienteAlterado_deberiaUsarPrecioDeLaBaseDeDatos', async () => {
+    const req = new NextRequest('http://localhost/api/pedidos/100', {
+      method: 'PUT',
+      body: JSON.stringify({
+        detalles: [{ productoId: '1', cantidad: 2, precioUnitario: 0.01 }]
+      })
+    });
+
+    prismaMock.$transaction.mockImplementation(async (callback) => {
+      const tx = prismaMock;
+      tx.detallepedido.findMany.mockResolvedValue([]);
+      tx.productos.findUnique.mockResolvedValue({
+        nombre_produc: 'Pollo',
+        precio_produc: 15,
+        stock_produc: 10,
+        controlar_stock: true,
+      } as any);
+      (tx.detallepedido.create as any).mockImplementation(async ({ data }: any) => ({
+        id_detalle: 1,
+        subtotal: data.subtotal,
+      }));
+      return await callback(tx);
+    });
+    prismaMock.pedidos.update.mockResolvedValue({ id_pedido: 100, estado_pedido: 'EN_PREPARACION' } as any);
+
+    const res = await PUT(req, { params: Promise.resolve({ id: '100' }) });
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.total).toBe(30);
+    expect(prismaMock.detallepedido.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ precio_unitario: 15, subtotal: 30 })
+    }));
+  });
+
+  // CP-07: al editar, no se permite dejar stock negativo
+  it('testEditarPedido_stockInsuficiente_deberiaResponder400SinModificar', async () => {
+    const req = new NextRequest('http://localhost/api/pedidos/100', {
+      method: 'PUT',
+      body: JSON.stringify({
+        detalles: [{ productoId: '1', cantidad: 2, precioUnitario: 15 }]
+      })
+    });
+
+    prismaMock.$transaction.mockImplementation(async (callback) => {
+      const tx = prismaMock;
+      tx.detallepedido.findMany.mockResolvedValue([]);
+      tx.productos.findUnique.mockResolvedValue({
+        nombre_produc: 'Pollo',
+        precio_produc: 15,
+        stock_produc: 1,
+        controlar_stock: true,
+      } as any);
+      return await callback(tx);
+    });
+
+    const res = await PUT(req, { params: Promise.resolve({ id: '100' }) });
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error).toContain('Stock insuficiente');
+    expect(prismaMock.productos.update).not.toHaveBeenCalled();
+    expect(prismaMock.detallepedido.deleteMany).not.toHaveBeenCalled();
   });
 });
