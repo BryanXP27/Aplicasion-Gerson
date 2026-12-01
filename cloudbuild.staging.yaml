@@ -21,9 +21,9 @@ steps:
         PROD_URL=$(gcloud secrets versions access latest --secret=DATABASE_URL 2>/dev/null || true)
         STG_URL=$(gcloud secrets versions access latest --secret=STAGING_DATABASE_URL 2>/dev/null || true)
 
-        if [ -z "$PROD_URL" ]; then
+        if [ -z "$$PROD_URL" ]; then
           echo "Aviso: no se pudo leer DATABASE_URL; se omite la comparación de bases."
-        elif [ "$PROD_URL" = "$STG_URL" ]; then
+        elif [ "$$PROD_URL" = "$$STG_URL" ]; then
           echo "ERROR: STAGING_DATABASE_URL es igual a DATABASE_URL (producción). Abortando."
           exit 1
         else
