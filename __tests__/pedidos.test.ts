@@ -53,7 +53,7 @@ describe('Automatización de Pruebas de Caja Blanca - Pedidos (Jest)', () => {
     prismaMock.$transaction.mockImplementation(async (callback) => {
       const tx = prismaMock;
       tx.$queryRaw.mockResolvedValue([
-        { id_produc: 1, stock_produc: 10, controlar_stock: true, nombre_produc: 'Pollo' }
+        { id_produc: 1, stock_produc: 10, controlar_stock: true, nombre_produc: 'Pollo', precio_produc: 15 }
       ] as any);
       
       tx.detallepedido.create.mockResolvedValue({ 
@@ -148,6 +148,50 @@ describe('Automatización de Pruebas de Caja Blanca - Pedidos (Jest)', () => {
     expect(prismaMock.pedidos.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id_pedido: 101 },
       data: expect.objectContaining({ total: 35 })
+    }));
+  });
+
+  // CP-05: el precio del cliente no se usa para productos de catálogo
+  it('testRegistrarPedido_precioClienteAlterado_deberiaUsarPrecioDeLaBaseDeDatos', async () => {
+    const reqData = {
+      mesaId: "5",
+      tipoServicio: "mesa",
+      detalles: [
+        // El cliente intenta pagar 0.01, pero el catálogo cuesta 15
+        { productoId: "1", cantidad: 2, precioUnitario: 0.01 }
+      ]
+    };
+    const req = new NextRequest('http://localhost/api/pedidos', {
+      method: 'POST',
+      body: JSON.stringify(reqData)
+    });
+
+    prismaMock.pedidos.create.mockResolvedValue({ id_pedido: 200, id_mesa: 5 } as any);
+
+    prismaMock.$transaction.mockImplementation(async (callback) => {
+      const tx = prismaMock;
+      tx.$queryRaw.mockResolvedValue([
+        { id_produc: 1, stock_produc: 10, controlar_stock: false, nombre_produc: 'Pollo', precio_produc: 15 }
+      ] as any);
+
+      (tx.detallepedido.create as any).mockImplementation(async ({ data }: any) => ({
+        id_detalle: 1,
+        subtotal: data.subtotal,
+      }));
+
+      return await callback(tx);
+    });
+
+    const res = await POST(req);
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.total).toBe(30);
+    expect(prismaMock.detallepedido.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        precio_unitario: 15,
+        subtotal: 30,
+      })
     }));
   });
 

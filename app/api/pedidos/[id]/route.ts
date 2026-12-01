@@ -2,6 +2,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth, Rol, EstadoPedido, EstadoMesa } from "@/lib/middleware-auth"
+import { computeSubtotal, computeTotal, isValidCustomPrice } from "@/lib/shared/money"
 
 // Obtiene un pedido específico por su ID
 export async function GET(
@@ -147,55 +148,118 @@ export async function PUT(
         }
       }
 
+      // Normalizar y validar los detalles; el precio de catálogo sale de la BD.
+      const detallesNormalizados: Array<{
+        productoId: number | null
+        nombre: string | null
+        cantidad: number
+        precioUnitario: number
+      }> = []
+
       for (const detalle of nuevosDetalles) {
-        if (detalle.productoId && !String(detalle.productoId).startsWith("otro_")) {
-          const productoId = parseInt(detalle.productoId)
-          stockAjustes.set(productoId, (stockAjustes.get(productoId) || 0) - detalle.cantidad)
+        const cantidad = Number(detalle?.cantidad)
+
+        if (!Number.isInteger(cantidad) || cantidad <= 0) {
+          throw new Error("Cada detalle debe tener una cantidad entera mayor a cero")
         }
+
+        if (String(detalle.productoId).startsWith("otro_")) {
+          const nombre = String(detalle.nombre || "").trim()
+
+          if (nombre.length < 2) {
+            throw new Error("Los productos personalizados deben tener un nombre")
+          }
+
+          if (!isValidCustomPrice(detalle.precioUnitario)) {
+            throw new Error("El precio del producto personalizado no es válido")
+          }
+
+          detallesNormalizados.push({
+            productoId: null,
+            nombre,
+            cantidad,
+            precioUnitario: Number(detalle.precioUnitario),
+          })
+          continue
+        }
+
+        const productoId = Number(detalle.productoId)
+
+        if (!Number.isInteger(productoId)) {
+          throw new Error("Producto inválido en el pedido")
+        }
+
+        const producto = await tx.productos.findUnique({
+          where: { id_produc: productoId },
+          select: { nombre_produc: true, precio_produc: true },
+        })
+
+        if (!producto) {
+          throw new Error(`Producto ${productoId} no existe`)
+        }
+
+        const precioUnitario = Number(producto.precio_produc)
+
+        if (!Number.isFinite(precioUnitario) || precioUnitario < 0) {
+          throw new Error(`El producto ${producto.nombre_produc} no tiene un precio válido`)
+        }
+
+        stockAjustes.set(productoId, (stockAjustes.get(productoId) || 0) - cantidad)
+
+        detallesNormalizados.push({
+          productoId,
+          nombre: null,
+          cantidad,
+          precioUnitario,
+        })
       }
 
       for (const [productoId, ajuste] of stockAjustes.entries()) {
-        if (ajuste !== 0) {
-          await tx.productos.update({
+        if (ajuste === 0) continue
+
+        if (ajuste < 0) {
+          const producto = await tx.productos.findUnique({
             where: { id_produc: productoId },
-            data: { stock_produc: { increment: ajuste } },
+            select: { nombre_produc: true, stock_produc: true, controlar_stock: true },
           })
+
+          if (!producto) {
+            throw new Error(`Producto ${productoId} no existe`)
+          }
+
+          if (producto.controlar_stock && Number(producto.stock_produc) + ajuste < 0) {
+            throw new Error(
+              `Stock insuficiente para ${producto.nombre_produc}. Disponible: ${producto.stock_produc}`
+            )
+          }
         }
+
+        await tx.productos.update({
+          where: { id_produc: productoId },
+          data: { stock_produc: { increment: ajuste } },
+        })
       }
 
       await tx.detallepedido.deleteMany({ where: { id_pedido: pedidoId } })
 
       const detallesCreados = []
-      for (const detalle of nuevosDetalles) {
-        const subtotal = detalle.cantidad * detalle.precioUnitario
-        let nuevoDetalle
-        if (String(detalle.productoId).startsWith("otro_")) {
-          nuevoDetalle = await tx.detallepedido.create({
-            data: {
-              id_pedido: pedidoId,
-              nombre_produc_personalizado: detalle.nombre,
-              cantidad: detalle.cantidad,
-              precio_unitario: detalle.precioUnitario,
-              subtotal,
-            },
-          })
-        } else {
-          nuevoDetalle = await tx.detallepedido.create({
-            data: {
-              id_pedido: pedidoId,
-              id_produc: parseInt(detalle.productoId),
-              cantidad: detalle.cantidad,
-              precio_unitario: detalle.precioUnitario,
-              subtotal,
-            },
-          })
-        }
+      for (const detalle of detallesNormalizados) {
+        const nuevoDetalle = await tx.detallepedido.create({
+          data: {
+            id_pedido: pedidoId,
+            id_produc: detalle.productoId,
+            nombre_produc_personalizado: detalle.nombre,
+            cantidad: detalle.cantidad,
+            precio_unitario: detalle.precioUnitario,
+            subtotal: computeSubtotal(detalle.cantidad, detalle.precioUnitario),
+          },
+        })
         detallesCreados.push(nuevoDetalle)
       }
       return detallesCreados
     })
 
-    const nuevoTotal = detallesActualizados.reduce((sum, d) => sum + parseFloat(d.subtotal.toString()), 0)
+    const nuevoTotal = computeTotal(detallesActualizados.map((d) => Number(d.subtotal)))
 
     const pedidoFinal = await prisma.pedidos.update({
       where: { id_pedido: pedidoId },

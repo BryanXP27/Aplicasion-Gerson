@@ -90,14 +90,20 @@ Los enums `EstadoMesa`, `EstadoPedido`, `Rol` y `TipoFinanza` están declarados,
 
 ## 8. Estado actual y deuda técnica conocida
 
-Estos puntos están identificados y se abordan en releases posteriores, no en la limpieza de estructura:
+Ya resuelto:
 
-- El precio unitario de los pedidos se acepta desde el cliente en lugar de resolverse en el servidor.
-- La boleta agrega 18 % de IGV sobre un total que ya lo incluye.
-- Existen dos endpoints de pago con reglas distintas; uno debe consolidarse.
-- El dashboard y los reportes financieros usan categorías inconsistentes (`Venta` / `Ventas`).
-- El reporte histórico de registros filtra en el cliente sobre datos del día.
+- El precio de catálogo se resuelve en el servidor; el cliente no puede alterarlo.
+- La boleta desglosa el IGV incluido en el precio, sin duplicarlo.
+- Existe un solo endpoint de pago, transaccional y con protección contra doble cobro.
+- El dashboard usa la categoría `Ventas` y cuenta solo pedidos activos del día.
+- El reporte de registros filtra por rango de fechas en el servidor.
+
+Pendiente:
+
+- Los enums están declarados en Prisma, pero las columnas se almacenan como texto. Alinearlos requiere migración.
 - La protección de páginas es del lado del cliente; conviene añadir verificación en el servidor.
+- La edición de detalles de un pedido ajusta stock con diferencias netas; falta una prueba de concurrencia dedicada.
+- El comprobante es un ticket interno, no un comprobante electrónico tributario validado por SUNAT.
 
 ## 9. Arquitectura objetivo (3 capas)
 

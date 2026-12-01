@@ -3,6 +3,7 @@
 import { useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { Printer } from "lucide-react"
+import { desglosarIGV } from "@/lib/shared/money"
 
 interface DetallePedido {
   id: string
@@ -232,6 +233,9 @@ export function BoletaTicket({
     minute: '2-digit'
   })
 
+  // El precio de venta ya incluye IGV: se desglosa, no se suma otra vez.
+  const { subtotal, igv, total: totalFinal } = desglosarIGV(total)
+
   return (
     <div className="space-y-4">
       {/* Vista previa del ticket */}
@@ -332,15 +336,15 @@ export function BoletaTicket({
           <div style={{ marginBottom: '10px', fontSize: '11px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
               <span style={{ fontWeight: 'bold' }}>SUB TOTAL:</span>
-              <span>S/ {total.toFixed(2)}</span>
+              <span>S/ {subtotal.toFixed(2)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '5px' }}>
               <span style={{ fontWeight: 'bold' }}>IGV (18%):</span>
-              <span>S/ {(total * 0.18).toFixed(2)}</span>
+              <span>S/ {igv.toFixed(2)}</span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px', fontWeight: 'bold', borderTop: '1px solid #000', paddingTop: '5px', marginTop: '5px' }}>
               <span>TOTAL:</span>
-              <span>S/ {(total * 1.18).toFixed(2)}</span>
+              <span>S/ {totalFinal.toFixed(2)}</span>
             </div>
           </div>
 

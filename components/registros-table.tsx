@@ -78,7 +78,11 @@ export function RegistrosTable() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/pedidos")
+      const params = new URLSearchParams()
+      if (fechaInicio) params.set("desde", fechaInicio)
+      if (fechaFin) params.set("hasta", fechaFin)
+
+      const res = await fetch(`/api/pedidos?${params.toString()}`)
       if (!res.ok) {
         throw new Error(`Error ${res.status}: ${res.statusText}`)
       }
@@ -123,22 +127,7 @@ export function RegistrosTable() {
       )
     }
 
-    if (fechaInicio || fechaFin) {
-      filtered = filtered.filter((p) => {
-        const pedidoDate = new Date(p.fecha).toISOString().split('T')[0]
-        
-        if (fechaInicio && pedidoDate < fechaInicio) {
-          return false
-        }
-        
-        if (fechaFin && pedidoDate > fechaFin) {
-          return false
-        }
-        
-        return true
-      })
-    }
-
+    // El rango de fechas se filtra en el servidor al consultar /api/pedidos.
     setFilteredPedidos(filtered)
   }
 

@@ -37,7 +37,7 @@ async function handler(request: NextRequest) {
     const results = await Promise.allSettled([
       prisma.ingresos.aggregate({
         where: {
-          categoria: "Ventas",
+          categoria: { in: ["Ventas", "Venta"] },
           estado: "Registrado",
           fecha_ingreso: {
             gte: start,
@@ -52,6 +52,10 @@ async function handler(request: NextRequest) {
         where: {
           estado_pedido: {
             in: ["EN_PREPARACION", "En preparacion", "EN_PROCESO", "En proceso", "LISTO_PARA_RECOGER", "Listo para recoger", "SERVIDO", "Servido"],
+          },
+          fecha_pedido: {
+            gte: start,
+            lt: end,
           },
         },
       }),

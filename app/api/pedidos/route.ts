@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/middleware-auth"
+import { computeSubtotal, computeTotal, isValidCustomPrice } from "@/lib/shared/money"
 
 function getTodayInLima() {
   const today = new Intl.DateTimeFormat("en-CA", {
@@ -11,6 +12,39 @@ function getTodayInLima() {
   }).format(new Date())
 
   return new Date(`${today}T00:00:00.000Z`)
+}
+
+function getTodayIsoInLima() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date())
+}
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * Rango de días en hora de Lima. Sin parámetros usa solo el día de hoy.
+ * `desde` y `hasta` llegan como YYYY-MM-DD.
+ */
+function resolveDayRange(searchParams: URLSearchParams) {
+  let desde = searchParams.get("desde")
+  let hasta = searchParams.get("hasta")
+
+  if (!desde || !ISO_DAY.test(desde)) desde = getTodayIsoInLima()
+  if (!hasta || !ISO_DAY.test(hasta)) hasta = desde
+
+  if (desde > hasta) {
+    ;[desde, hasta] = [hasta, desde]
+  }
+
+  const start = new Date(`${desde}T05:00:00.000Z`)
+  const end = new Date(`${hasta}T05:00:00.000Z`)
+  end.setUTCDate(end.getUTCDate() + 1)
+
+  return { start, end, desde, hasta }
 }
 
 export async function GET(request: NextRequest) {
@@ -24,11 +58,8 @@ export async function GET(request: NextRequest) {
     const mesaId = searchParams.get("mesaId")
     const estado = searchParams.get("estado")
 
-    // Obtener fecha de hoy (inicio y fin del día)
-    const hoy = new Date()
-    hoy.setHours(0, 0, 0, 0)
-    const mañana = new Date(hoy)
-    mañana.setDate(mañana.getDate() + 1)
+    // Rango de días solicitado (por defecto, hoy en hora de Lima)
+    const { start: hoy, end: mañana, desde } = resolveDayRange(searchParams)
 
     // Obtener TODOS los pedidos del día para numeración
     const whereParaNumeracion: any = {
@@ -120,7 +151,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       pedidos,
       totalPedidosDelDia,
-      fecha: hoy.toISOString().split('T')[0],
+      fecha: desde,
     })
   } catch (error) {
     console.error("Error obteniendo pedidos:", error)
@@ -307,22 +338,43 @@ export async function POST(request: NextRequest) {
         }
 
         for (const d of detalles) {
-          // Si es un producto "otro", guardar con nombre personalizado (no tiene stock)
+          const cantidad = Number(d?.cantidad)
+
+          if (!Number.isInteger(cantidad) || cantidad <= 0) {
+            throw new Error("Cada detalle debe tener una cantidad entera mayor a cero")
+          }
+
+          // Producto personalizado: precio manual validado en el servidor.
           if (typeof d.productoId === "string" && d.productoId.startsWith("otro_")) {
+            const nombre = String(d.nombre || "").trim()
+
+            if (nombre.length < 2) {
+              throw new Error("Los productos personalizados deben tener un nombre")
+            }
+
+            if (!isValidCustomPrice(d.precioUnitario)) {
+              throw new Error("El precio del producto personalizado no es válido")
+            }
+
+            const precioUnitario = Number(d.precioUnitario)
             const detalle = await tx.detallepedido.create({
               data: {
                 id_pedido: pedido.id_pedido,
-                nombre_produc_personalizado: d.nombre,
-                cantidad: d.cantidad,
-                precio_unitario: d.precioUnitario,
-                subtotal: d.cantidad * d.precioUnitario,
+                nombre_produc_personalizado: nombre,
+                cantidad,
+                precio_unitario: precioUnitario,
+                subtotal: computeSubtotal(cantidad, precioUnitario),
               },
             })
             detalles_creados.push(detalle)
             continue
           }
 
-          const productoId = parseInt(d.productoId)
+          const productoId = Number(d.productoId)
+
+          if (!Number.isInteger(productoId)) {
+            throw new Error("Producto inválido en el pedido")
+          }
 
           // ✅ 1. LEER CON LOCK (SELECT FOR UPDATE) - Evita race condition
           const producto = await (tx as any).$queryRaw<Array<any>>`
@@ -338,12 +390,18 @@ export async function POST(request: NextRequest) {
 
           const [prod] = producto
           const debeControlarStock = prod.controlar_stock === true
-          const stockActual = prod.stock_produc || 0
+          const stockActual = Number(prod.stock_produc || 0)
+          // El precio de catálogo SIEMPRE sale de la base de datos, nunca del cliente.
+          const precioUnitario = Number(prod.precio_produc)
+
+          if (!Number.isFinite(precioUnitario) || precioUnitario < 0) {
+            throw new Error(`El producto ${prod.nombre_produc} no tiene un precio válido`)
+          }
 
           // ✅ 2. VALIDAR STOCK ANTES DE DEDUCIR
-          if (debeControlarStock && stockActual < d.cantidad) {
+          if (debeControlarStock && stockActual < cantidad) {
             throw new Error(
-              `Stock insuficiente para ${prod.nombre_produc}. Disponible: ${stockActual}, Solicitado: ${d.cantidad}`
+              `Stock insuficiente para ${prod.nombre_produc}. Disponible: ${stockActual}, Solicitado: ${cantidad}`
             )
           }
 
@@ -351,7 +409,7 @@ export async function POST(request: NextRequest) {
           if (debeControlarStock) {
             await (tx as any).$executeRaw`
               UPDATE "productos"
-              SET "stock_produc" = "stock_produc" - ${d.cantidad}
+              SET "stock_produc" = "stock_produc" - ${cantidad}
               WHERE "id_produc" = ${productoId}
             `
           }
@@ -361,9 +419,9 @@ export async function POST(request: NextRequest) {
             data: {
               id_pedido: pedido.id_pedido,
               id_produc: productoId,
-              cantidad: d.cantidad,
-              precio_unitario: d.precioUnitario,
-              subtotal: d.cantidad * d.precioUnitario,
+              cantidad,
+              precio_unitario: precioUnitario,
+              subtotal: computeSubtotal(cantidad, precioUnitario),
             },
           })
 
@@ -374,9 +432,8 @@ export async function POST(request: NextRequest) {
       })
 
       // ✅ 5. ACTUALIZAR TOTAL DEL PEDIDO (usar el campo total en caché)
-      const totalReal = detallesCreados.reduce(
-        (sum, d) => sum + parseFloat(d.subtotal.toString()),
-        0
+      const totalReal = computeTotal(
+        detallesCreados.map((d) => Number(d.subtotal))
       )
 
       await prisma.pedidos.update({
