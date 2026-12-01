@@ -52,6 +52,19 @@ steps:
       - '--set-secrets'
       - 'DATABASE_URL=DATABASE_URL:latest,DIRECT_DATABASE_URL=DIRECT_DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest'
 
+  # --allow-unauthenticated puede fallar al crear el servicio; se reafirma el permiso.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -e
+        gcloud run services add-iam-policy-binding ${_SERVICE} \
+          --region ${_REGION} \
+          --member=allUsers \
+          --role=roles/run.invoker \
+          --quiet
+
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: bash
     args:
