@@ -37,7 +37,7 @@ gcloud run services describe polleria-gerson --region us-central1 --format='valu
 curl -fsS "$(gcloud run services describe polleria-gerson --region us-central1 --format='value(status.url)')/api/health"
 ```
 
-Repetir el smoke test: login, crear pedido, cocina, cobro y finanzas.
+Repetir la verificación manual en producción: login, crear pedido, cocina, cobro y finanzas. El smoke automatizado (`npm run smoke`) no se ejecuta contra producción porque crea y cobra un pedido real; se usa en staging.
 
 ## 4. Si el problema es de base de datos
 

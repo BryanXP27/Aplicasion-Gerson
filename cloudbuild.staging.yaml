@@ -1,0 +1,84 @@
+# Staging: servicio y base de datos separados de producción.
+# Requiere los secretos STAGING_DATABASE_URL, STAGING_DIRECT_DATABASE_URL y STAGING_JWT_SECRET.
+# Ver docs/DESPLIEGUE_GCP.md.
+
+substitutions:
+  _REGION: us-central1
+  _SERVICE: polleria-gerson-staging
+  _REPOSITORY: polleria-gerson
+  _IMAGE_NAME: polleria-gerson
+
+timeout: 1200s
+
+steps:
+  # Barrera de seguridad: staging nunca debe usar la base de producción.
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -e
+        PROD_URL=$(gcloud secrets versions access latest --secret=DATABASE_URL 2>/dev/null || true)
+        STG_URL=$(gcloud secrets versions access latest --secret=STAGING_DATABASE_URL 2>/dev/null || true)
+
+        if [ -z "$PROD_URL" ]; then
+          echo "Aviso: no se pudo leer DATABASE_URL; se omite la comparación de bases."
+        elif [ "$PROD_URL" = "$STG_URL" ]; then
+          echo "ERROR: STAGING_DATABASE_URL es igual a DATABASE_URL (producción). Abortando."
+          exit 1
+        else
+          echo "OK: la base de staging es distinta de la de producción."
+        fi
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:staging-$BUILD_ID'
+      - '.'
+
+  - name: 'gcr.io/cloud-builders/docker'
+    args:
+      - 'push'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:staging-$BUILD_ID'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: gcloud
+    args:
+      - 'run'
+      - 'deploy'
+      - '${_SERVICE}'
+      - '--image'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:staging-$BUILD_ID'
+      - '--region'
+      - '${_REGION}'
+      - '--platform'
+      - 'managed'
+      - '--allow-unauthenticated'
+      - '--port'
+      - '8080'
+      - '--memory'
+      - '512Mi'
+      - '--cpu'
+      - '1'
+      - '--min-instances'
+      - '0'
+      - '--max-instances'
+      - '2'
+      - '--set-env-vars'
+      - 'NODE_ENV=production'
+      - '--set-secrets'
+      - 'DATABASE_URL=STAGING_DATABASE_URL:latest,DIRECT_DATABASE_URL=STAGING_DIRECT_DATABASE_URL:latest,JWT_SECRET=STAGING_JWT_SECRET:latest'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -e
+        URL=$(gcloud run services describe ${_SERVICE} --region ${_REGION} --format='value(status.url)')
+        echo "Verificando salud en $$URL/api/health"
+        curl -fsS --retry 5 --retry-delay 5 "$$URL/api/health"
+
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:staging-$BUILD_ID'

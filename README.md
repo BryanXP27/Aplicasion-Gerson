@@ -41,6 +41,7 @@ docker compose up --build
 | `npm run lint` | ESLint (bloqueante en CI) |
 | `npx tsc --noEmit` | Verificación de tipos |
 | `npx jest --runInBand` | Pruebas |
+| `npm run smoke` | Smoke test HTTP contra staging (requiere `SMOKE_BASE_URL`, `SMOKE_EMAIL`, `SMOKE_PASSWORD`) |
 | `npm run db:migrate` | Crea una migración en desarrollo |
 | `npm run db:deploy` | Aplica migraciones pendientes |
 | `npm run db:seed` | Datos iniciales (solo desarrollo) |
@@ -48,6 +49,8 @@ docker compose up --build
 ## Despliegue
 
 Producción corre en Cloud Run (`polleria-gerson`, región `us-central1`) y la base de datos es Neon. El pipeline `cloudbuild.yaml` construye una imagen inmutable por build, la publica en Artifact Registry y despliega en Cloud Run leyendo los secretos desde Secret Manager.
+
+Antes de producción, cada release se valida en `polleria-gerson-staging` (pipeline `cloudbuild.staging.yaml`, rama de Neon y secretos propios) con `npm run smoke`.
 
 - Guía de despliegue: [docs/DESPLIEGUE_GCP.md](docs/DESPLIEGUE_GCP.md)
 - Procedimiento de rollback: [docs/RUNBOOK_ROLLBACK.md](docs/RUNBOOK_ROLLBACK.md)

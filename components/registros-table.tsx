@@ -31,14 +31,33 @@ interface DatePickerState {
   selectedDate: string | null
 }
 
+// Día de hoy en hora de Lima, independiente de la zona horaria del navegador.
+function todayInLima(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Lima",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date())
+}
+
+// Formatea una fecha local como YYYY-MM-DD sin convertir a UTC.
+function toIsoDay(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+
+  return `${year}-${month}-${day}`
+}
+
 export function RegistrosTable() {
   const [pedidos, setPedidos] = useState<Pedido[]>([])
   const [filteredPedidos, setFilteredPedidos] = useState<Pedido[]>([])
   const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [fechaInicio, setFechaInicio] = useState(() => new Date().toISOString().split('T')[0])
-  const [fechaFin, setFechaFin] = useState(() => new Date().toISOString().split('T')[0])
+  const [fechaInicio, setFechaInicio] = useState(() => todayInLima())
+  const [fechaFin, setFechaFin] = useState(() => todayInLima())
   const [pickerInicio, setPickerInicio] = useState<DatePickerState>({ isOpen: false, currentMonth: new Date(), selectedDate: null })
   const [pickerFin, setPickerFin] = useState<DatePickerState>({ isOpen: false, currentMonth: new Date(), selectedDate: null })
   const inicioRef = useRef<HTMLDivElement>(null)
@@ -146,7 +165,7 @@ export function RegistrosTable() {
   const handleDateSelect = (day: number, isInicio: boolean) => {
     const date = new Date(isInicio ? pickerInicio.currentMonth : pickerFin.currentMonth)
     date.setDate(day)
-    const dateString = date.toISOString().split('T')[0]
+    const dateString = toIsoDay(date)
     
     if (isInicio) {
       setFechaInicio(dateString)
@@ -198,11 +217,11 @@ export function RegistrosTable() {
     }
 
     // Días del mes
-    const currentDate = new Date(currentFecha).toISOString().split('T')[0]
+    const currentDate = currentFecha
     for (let day = 1; day <= daysInMonth; day++) {
       const date = new Date(picker.currentMonth)
       date.setDate(day)
-      const dateString = date.toISOString().split('T')[0]
+      const dateString = toIsoDay(date)
       const isSelected = dateString === currentDate
 
       days.push(
@@ -338,7 +357,7 @@ export function RegistrosTable() {
             <Button
               onClick={() => {
                 setSearch("")
-                const today = new Date().toISOString().split('T')[0]
+                const today = todayInLima()
                 setFechaInicio(today)
                 setFechaFin(today)
                 setPickerInicio(prev => ({ ...prev, isOpen: false }))

@@ -4,6 +4,13 @@ import bcrypt from 'bcryptjs'
 const prisma = new PrismaClient()
 
 async function main() {
+  // El seed borra todos los datos. Nunca debe ejecutarse contra producción por accidente.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== '1') {
+    throw new Error(
+      'Seed bloqueado: NODE_ENV=production. Es destructivo. Define ALLOW_PROD_SEED=1 solo si es intencional.'
+    )
+  }
+
   console.log('🌱 Iniciando seed mínimo...')
 
   console.log('🗑️  Limpiando datos existentes...')
@@ -47,7 +54,7 @@ async function main() {
   console.log('\n🪑 Creando mesas...')
   for (let i = 1; i <= 10; i++) {
     await prisma.mesas.create({
-      data: { numero_mesa: i, capacidad_mesa: 4, estado_mesa: 'LIBRE' },
+      data: { numero_mesa: i, capacidad_mesa: 4, estado_mesa: 'Libre' },
     })
   }
   console.log('  ✓ 10 mesas creadas')
