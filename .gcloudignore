@@ -12,6 +12,7 @@ coverage/
 *.log
 .env
 .env.*
+*.tsbuildinfo
 docker-compose*.yml
 .gcloudignore
 README.md
