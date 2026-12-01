@@ -1,6 +1,23 @@
-# gcloud builds submit usa este archivo en lugar de .gitignore.
-# Se incluye .gitignore y se refuerza que ninguna credencial local viaje al bucket.
-#!include:.gitignore
-
+# Archivos y directorios a excluir del despliegue en Google Cloud.
+# Las credenciales locales nunca deben subirse al bucket de Cloud Build.
+.git/
+.gitignore
+.github/
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.log
 .env
 .env.*
+docker-compose*.yml
+.gcloudignore
+README.md
+monitoring/
+k8s/
+jenkins*
+scripts/
+docs/
+*.md
