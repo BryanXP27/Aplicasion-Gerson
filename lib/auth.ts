@@ -2,7 +2,19 @@ import { SignJWT, jwtVerify } from "jose"
 import bcrypt from "bcryptjs"
 import { cookies } from "next/headers"
 
-const secret = new TextEncoder().encode(process.env.JWT_SECRET || "polleria-gerson-secret-key-2024")
+function getJwtSecret(): Uint8Array {
+  const configured = process.env.JWT_SECRET
+
+  if (!configured) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("JWT_SECRET no está configurado: la aplicación no puede firmar sesiones de forma segura.")
+    }
+
+    return new TextEncoder().encode("polleria-gerson-dev-secret-only")
+  }
+
+  return new TextEncoder().encode(configured)
+}
 
 export interface JWTPayload {
   id: string
@@ -21,12 +33,12 @@ export async function verifyPassword(password: string, hashedPassword: string): 
 }
 
 export async function createToken(payload: JWTPayload): Promise<string> {
-  return new SignJWT(payload).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("24h").sign(secret)
+  return new SignJWT(payload).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("24h").sign(getJwtSecret())
 }
 
 export async function verifyToken(token: string): Promise<JWTPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, secret)
+    const { payload } = await jwtVerify(token, getJwtSecret())
     return payload as unknown as JWTPayload
   } catch (error) {
     return null

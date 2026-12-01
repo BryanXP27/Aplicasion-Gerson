@@ -8,6 +8,7 @@ on:
 
 env:
   DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci?schema=public
+  JWT_SECRET: ci-only-secret-not-used-in-production
 
 jobs:
   quality:
@@ -15,12 +16,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: "20"
           cache: "npm"
 
       - name: Install dependencies
@@ -29,11 +30,14 @@ jobs:
       - name: Prisma generate
         run: npx prisma generate
 
-      - name: Run linter
-        run: npm run lint || true
+      - name: Type check
+        run: npx tsc --noEmit
 
-      - name: Run tests
-        run: npx jest --passWithNoTests
+      - name: Lint
+        run: npm run lint
 
-      - name: Build application
+      - name: Tests
+        run: npx jest --runInBand --passWithNoTests
+
+      - name: Build
         run: npm run build

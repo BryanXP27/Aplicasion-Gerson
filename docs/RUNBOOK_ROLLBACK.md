@@ -1,42 +1,68 @@
-# Runbook: rollback de backend en Kubernetes
+# Runbook: rollback en Cloud Run
 
-## Objetivo
-Restaurar rapidamente una version estable del backend cuando un despliegue falla en `staging` o `production`.
+Objetivo: volver rápido a una revisión estable si un despliegue falla.
 
-## Prerrequisitos
-- Acceso al cluster de Kubernetes.
-- `kubectl` configurado con permisos para el namespace.
-- Nombre del deployment: `backend`.
+## Señales para ejecutar rollback
 
-## Senales de incidente
-- `readinessProbe` en fallo continuo.
-- Error rate elevado en API.
-- Latencia alta sostenida.
-- Smoke test `/api/health` en estado no exitoso.
+- El paso de health check de Cloud Build falla.
+- `/api/health` responde 5xx de forma sostenida.
+- Aumento anómalo de errores 5xx o de latencia.
+- Un flujo crítico (login, pedidos, pagos) deja de funcionar tras el despliegue.
 
-## Procedimiento de rollback rapido
-1. Verificar estado del rollout actual:
-   - `kubectl -n default rollout status deployment/backend --timeout=60s`
-2. Consultar historial de revisiones:
-   - `kubectl -n default rollout history deployment/backend`
-3. Ejecutar rollback a la revision anterior:
-   - `kubectl -n default rollout undo deployment/backend`
-4. Confirmar estabilizacion:
-   - `kubectl -n default rollout status deployment/backend --timeout=180s`
-   - `kubectl -n default get pods -l app=backend`
-5. Validar endpoint de salud:
-   - `curl -f https://TU_DOMINIO/api/health`
+## 1. Identificar la revisión anterior
 
-## Rollback a una revision especifica
-Si necesitas volver a una revision concreta:
-- `kubectl -n default rollout undo deployment/backend --to-revision=<N>`
+```bash
+gcloud run revisions list \
+  --service polleria-gerson \
+  --region us-central1 \
+  --format='table(name,active,creationTimestamp)'
+```
 
-## Verificaciones post-rollback
-- API responde correctamente.
-- Logs sin errores criticos nuevos.
-- Metricas de latencia y error rate vuelven a rangos normales.
+La revisión con tráfico actual es la que se está sirviendo. La inmediatamente anterior en la lista es el candidato a rollback.
 
-## Acciones posteriores
-- Congelar despliegues hasta identificar causa raiz.
-- Abrir incidente con timeline.
-- Crear tarea de remediacion y test de regresion.
+## 2. Enviar el 100 % del tráfico a la revisión anterior
+
+```bash
+gcloud run services update-traffic polleria-gerson \
+  --region us-central1 \
+  --to-revisions=REVISION_ANTERIOR=100
+```
+
+El cambio de tráfico es inmediato y no requiere reconstruir la imagen.
+
+## 3. Verificar
+
+```bash
+gcloud run services describe polleria-gerson --region us-central1 --format='value(status.url)'
+curl -fsS "$(gcloud run services describe polleria-gerson --region us-central1 --format='value(status.url)')/api/health"
+```
+
+Repetir el smoke test: login, crear pedido, cocina, cobro y finanzas.
+
+## 4. Si el problema es de base de datos
+
+Un rollback de código no revierte una migración. Por eso las migraciones deben ser compatibles hacia atrás:
+
+1. Detener el despliegue.
+2. Volver el tráfico a la revisión anterior.
+3. Evaluar si la migración requiere reversión manual con respaldo previo.
+4. No borrar columnas ni tablas en el mismo release que deja de usarlas; esperar al siguiente.
+
+## 5. Si el rollback de tráfico no basta
+
+Desplegar explícitamente una imagen anterior identificable:
+
+```bash
+gcloud run deploy polleria-gerson \
+  --image us-central1-docker.pkg.dev/PROYECTO/polleria-gerson/polleria-gerson:BUILD_ID_ANTERIOR \
+  --region us-central1
+```
+
+Las imágenes se etiquetan con `$BUILD_ID`, por lo que cada build es recuperable.
+
+## 6. Después del incidente
+
+- Registrar causa raíz y si faltó una prueba.
+- Agregar el caso al smoke test o a las pruebas automatizadas.
+- Si se rotaron secretos, confirmar que la revisión estable los está leyendo.
+- No volver a desplegar el cambio defectuoso sin una corrección verificada en staging.

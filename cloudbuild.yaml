@@ -1,19 +1,41 @@
+# Despliegue de producción: Cloud Build -> Artifact Registry -> Cloud Run.
+# Los valores sensibles se leen de Secret Manager en tiempo de ejecución.
+# Crear los secretos y permisos antes del primer despliegue: docs/DESPLIEGUE_GCP.md
+
+substitutions:
+  _REGION: us-central1
+  _SERVICE: polleria-gerson
+  _REPOSITORY: polleria-gerson
+  _IMAGE_NAME: polleria-gerson
+
 timeout: 1200s
+
 steps:
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['build', '-t', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest', '.']
+    args:
+      - 'build'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$BUILD_ID'
+      - '-t'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:latest'
+      - '.'
+
   - name: 'gcr.io/cloud-builders/docker'
-    args: ['push', 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest']
+    args:
+      - 'push'
+      - '--all-tags'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}'
+
   - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
     entrypoint: gcloud
     args:
       - 'run'
       - 'deploy'
-      - 'polleria-gerson'
+      - '${_SERVICE}'
       - '--image'
-      - 'us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:latest'
+      - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$BUILD_ID'
       - '--region'
-      - 'us-central1'
+      - '${_REGION}'
       - '--platform'
       - 'managed'
       - '--allow-unauthenticated'
@@ -26,4 +48,20 @@ steps:
       - '--max-instances'
       - '10'
       - '--set-env-vars'
-      - 'DATABASE_URL=postgresql://neondb_owner:npg_ybwzNkA98uio@ep-twilight-band-ajmr98xy-pooler.c-3.us-east-2.aws.neon.tech/neondb?sslmode=require&pgbouncer=true,DIRECT_DATABASE_URL=postgresql://neondb_owner:npg_ybwzNkA98uio@ep-twilight-band-ajmr98xy.c-3.us-east-2.aws.neon.tech/neondb?sslmode=require,JWT_SECRET=GersonPollosJWTSecretKeyForProductionEnvironment2026,NODE_ENV=production,NEXT_PUBLIC_APP_URL=https://polleria-gerson-674201269461.us-central1.run.app'
+      - 'NODE_ENV=production,NEXT_PUBLIC_APP_URL=https://polleria-gerson-674201269461.us-central1.run.app'
+      - '--set-secrets'
+      - 'DATABASE_URL=DATABASE_URL:latest,DIRECT_DATABASE_URL=DIRECT_DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest'
+
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    entrypoint: bash
+    args:
+      - '-c'
+      - |
+        set -e
+        URL=$(gcloud run services describe ${_SERVICE} --region ${_REGION} --format='value(status.url)')
+        echo "Verificando salud en $$URL/api/health"
+        curl -fsS --retry 5 --retry-delay 5 "$$URL/api/health"
+
+images:
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:$BUILD_ID'
+  - '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPOSITORY}/${_IMAGE_NAME}:latest'
