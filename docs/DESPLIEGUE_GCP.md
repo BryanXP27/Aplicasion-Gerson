@@ -81,7 +81,9 @@ Nunca se prueba un release directamente contra la base de producción. El stagin
 
 En la consola de Neon: **Branches → New branch**, a partir de la rama principal. La rama es una copia aislada; los cambios del smoke test no afectan producción.
 
-Una rama nueva hereda los datos de su origen. Para probar con datos limpios, conectarse a la rama y reiniciar el esquema:
+La rama hereda los datos de producción. Eso no es un problema: el seed borra los datos de la rama y carga los de demostración, siempre que se ejecute contra la cadena de la rama. Nunca se debe ejecutar contra la cadena de producción.
+
+Opcional: si quieres que la rama arranque sin datos históricos ni secuencias heredadas, reinicia el esquema antes de migrar:
 
 ```sql
 DROP SCHEMA public CASCADE;
@@ -119,6 +121,13 @@ done
 ```bash
 DIRECT_DATABASE_URL='postgresql://...rama...' npx prisma migrate deploy
 DATABASE_URL='postgresql://...rama...' npm run db:seed
+```
+
+Si guardaste las dos URLs en `.env.staging` (archivo local ignorado por Git), puedes usar:
+
+```bash
+npx dotenv -e .env.staging -- npx prisma migrate deploy
+npx dotenv -e .env.staging -- npm run db:seed
 ```
 
 El seed crea usuarios y productos de demostración (por ejemplo `admin@gerson.com` / `Admin123!`). Son credenciales de staging, no de producción. El seed borra los datos de la base a la que apunta y se niega a ejecutarse con `NODE_ENV=production` salvo que se defina `ALLOW_PROD_SEED=1`.
