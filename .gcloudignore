@@ -1,25 +1,6 @@
-# Archivos y directorios a excluir del despliegue en Google Cloud
-.git/
-.gitignore
-.github/
-node_modules/
-.next/
-out/
-build/
-dist/
-coverage/
-*.log
+# gcloud builds submit usa este archivo en lugar de .gitignore.
+# Se incluye .gitignore y se refuerza que ninguna credencial local viaje al bucket.
+#!include:.gitignore
+
 .env
-.env.local
-.env.development
-.env.production
-.env.example
-docker-compose*.yml
-.gcloudignore
-README.md
-monitoring/
-k8s/
-jenkins*
-scripts/
-docs/
-*.md
+.env.*
