@@ -6,10 +6,7 @@ dist
 coverage
 *.log
 .env
-.env.local
-.env.development
-.env.production
-.env.example
+.env.*
 .git
 .gitignore
 README.md
