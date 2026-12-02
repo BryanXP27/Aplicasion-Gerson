@@ -217,15 +217,35 @@ gcloud run services update-traffic polleria-gerson \
   --to-revisions=REVISION_ANTERIOR=100
 ```
 
+Ese rollback solo sirve mientras los secretos no hayan cambiado. **Después de rotar la contraseña de Neon o `JWT_SECRET`, la revisión anterior ya no puede conectar** porque tiene la credencial vieja. En ese caso el rollback es redesplegar la **imagen anterior** con los **secretos nuevos**:
+
+```bash
+gcloud run deploy polleria-gerson \
+  --image us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson@sha256:DIGEST_ANTERIOR \
+  --region us-central1 \
+  --set-secrets DATABASE_URL=DATABASE_URL:latest,DIRECT_DATABASE_URL=DIRECT_DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest
+```
+
 ## 7. Rotación de credenciales
 
 Si una credencial estuvo alguna vez en texto plano (commits, archivos, capturas):
 
-1. Rotar la contraseña en Neon.
-2. Crear una nueva versión en `DATABASE_URL` y `DIRECT_DATABASE_URL`.
+1. Rotar la contraseña en Neon (rama `main`).
+2. Crear una nueva versión en `DATABASE_URL` y `DIRECT_DATABASE_URL` con la URL pooled y la directa nuevas.
 3. Rotar `JWT_SECRET` (invalida las sesiones activas; los usuarios vuelven a iniciar sesión).
 4. Desplegar una nueva revisión.
 5. Confirmar el health check.
+
+La rotación de la contraseña en Neon corta producción en el acto, porque la revisión en ejecución tiene la credencial anterior. Para reducir la caída a 2–3 minutos:
+
+1. **Antes de la ventana**, construir y publicar la imagen candidata sin desplegarla:
+   `gcloud builds submit --tag us-central1-docker.pkg.dev/polleria-gerson/polleria-gerson/polleria-gerson:release-candidate`
+2. **En la ventana**: rotar la contraseña, actualizar los dos secretos y desplegar por **digest** (no por `latest`):
+   `gcloud run deploy polleria-gerson --image ...@sha256:DIGEST --region us-central1 --set-secrets DATABASE_URL=DATABASE_URL:latest,DIRECT_DATABASE_URL=DIRECT_DATABASE_URL:latest,JWT_SECRET=JWT_SECRET:latest`
+3. Verificar `/api/health`, iniciar sesión y cobrar un pedido real.
+4. Si algo falla, redesplegar la imagen anterior con los secretos nuevos (sección 6).
+
+Guardar las URLs rotadas en un archivo local ignorado por Git (por ejemplo `.env.prod.new`) mientras dura la ventana y borrarlo al terminar. No pegar secretos en el chat ni dejarlos en el historial del shell.
 
 ## 8. Notas de seguridad
 
