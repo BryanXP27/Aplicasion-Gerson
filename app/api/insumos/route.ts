@@ -1,6 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/middleware-auth"
+import {
+  InsumoError,
+  type CrearInsumoInput,
+  createInsumo,
+  listInsumos,
+} from "@/lib/services/insumos.service"
 
 export async function GET() {
   const auth = await requireAuth(["Admin"])
@@ -9,19 +14,7 @@ export async function GET() {
   }
 
   try {
-    const insumosRaw = await prisma.insumos.findMany({
-      orderBy: { nombre_insu: "asc" },
-    })
-
-    // Mapear a la estructura esperada por el frontend
-    const insumos = insumosRaw.map((insumo: any) => ({
-      id: insumo.id_insumo.toString(),
-      nombre: insumo.nombre_insu,
-      stockActual: parseFloat(insumo.stock_act_insu?.toString() || "0"),
-      stockMinimo: parseFloat(insumo.stock_min_insu?.toString() || "0"),
-      unidadMedida: insumo.unidadmedida_insu,
-      fechaVencimiento: insumo.vencimiento_insu.toISOString().split('T')[0],
-    }))
+    const insumos = await listInsumos()
 
     return NextResponse.json(insumos)
   } catch (error) {
@@ -37,34 +30,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { nombre, stockActual, stockMinimo, unidadMedida, fechaVencimiento } = await request.json()
+    const body = (await request.json()) as CrearInsumoInput
+    const insumo = await createInsumo(body)
 
-    if (!nombre || stockActual === undefined || stockMinimo === undefined || !unidadMedida) {
-      return NextResponse.json({ error: "Todos los campos son requeridos" }, { status: 400 })
+    return NextResponse.json(insumo)
+  } catch (error) {
+    if (error instanceof InsumoError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
     }
 
-    const insumo = await prisma.insumos.create({
-      data: {
-        nombre_insu: nombre,
-        stock_act_insu: stockActual,
-        stock_min_insu: stockMinimo,
-        unidadmedida_insu: unidadMedida,
-        vencimiento_insu: new Date(fechaVencimiento),
-      },
-    })
-
-    return NextResponse.json({
-      id: insumo.id_insumo.toString(),
-      nombre: insumo.nombre_insu,
-      stockActual: parseFloat(insumo.stock_act_insu?.toString() || "0"),
-      stockMinimo: parseFloat(insumo.stock_min_insu?.toString() || "0"),
-      unidadMedida: insumo.unidadmedida_insu,
-      fechaVencimiento: insumo.vencimiento_insu.toISOString().split('T')[0],
-    })
-  } catch (error) {
     console.error("Error creando insumo:", error)
     return NextResponse.json({ error: "Error al crear insumo" }, { status: 500 })
   }
 }
-
-

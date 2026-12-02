@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma"
 import type { Db } from "@/lib/repositories/db"
 
 export type InventarioStock = {
@@ -7,6 +8,47 @@ export type InventarioStock = {
 }
 
 export const inventarioRepository = {
+  findByFechaDirect(fecha: Date) {
+    return prisma.inventario_pollos.findUnique({ where: { fecha } })
+  },
+
+  findLatest() {
+    return prisma.inventario_pollos.findFirst({
+      orderBy: { fecha: "desc" },
+    })
+  },
+
+  createSnapshot(data: {
+    fecha: Date
+    pollos_totales: number
+    pechos_disponibles: number
+    piernas_disponibles: number
+  }) {
+    return prisma.inventario_pollos.create({ data })
+  },
+
+  upsertByFecha(
+    fecha: Date,
+    data: {
+      pollos_totales: number
+      pechos_disponibles: number
+      piernas_disponibles: number
+    }
+  ) {
+    return prisma.inventario_pollos.upsert({
+      where: { fecha },
+      update: data,
+      create: { fecha, ...data },
+    })
+  },
+
+  updateByFecha(
+    fecha: Date,
+    data: { pechos_disponibles?: number; piernas_disponibles?: number }
+  ) {
+    return prisma.inventario_pollos.update({ where: { fecha }, data })
+  },
+
   /**
    * Bloquea la fila del día para descontar presas sin carreras.
    * Debe usarse dentro de una transacción.
