@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
 import { requireAuth } from "@/lib/middleware-auth"
+import { deleteIngreso } from "@/lib/services/finanzas.service"
 
 export async function DELETE(
   request: Request,
@@ -14,9 +14,7 @@ export async function DELETE(
   try {
     const { id } = await params
 
-    await (prisma as any).ingresos.delete({
-      where: { id_ingreso: parseInt(id) },
-    })
+    await deleteIngreso(parseInt(id))
 
     return NextResponse.json({ success: true })
   } catch (error) {

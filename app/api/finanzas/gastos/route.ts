@@ -1,6 +1,10 @@
-import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { type NextRequest, NextResponse } from "next/server"
 import { requireAuth } from "@/lib/middleware-auth"
+import {
+  type CrearGastoInput,
+  createGasto,
+  listGastos,
+} from "@/lib/services/finanzas.service"
 
 export async function GET() {
   const auth = await requireAuth(["Admin", "Cajero"])
@@ -9,17 +13,9 @@ export async function GET() {
   }
 
   try {
-    const gastos = await (prisma as any).gastos.findMany({
-      orderBy: { fecha_gasto: "desc" },
-    })
-    
-    // Convertir monto a número
-    const gastosFormatted = gastos.map((gasto: any) => ({
-      ...gasto,
-      monto: Number(gasto.monto),
-    }))
-    
-    return NextResponse.json(gastosFormatted)
+    const gastos = await listGastos()
+
+    return NextResponse.json(gastos)
   } catch (error) {
     console.error("Error:", error)
     return NextResponse.json({ error: "Error al obtener gastos" }, { status: 500 })
@@ -33,20 +29,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const data = await request.json()
-
-    const gasto = await (prisma as any).gastos.create({
-      data: {
-        fecha_gasto: new Date(),
-        monto: data.monto,
-        descripcion: data.descripcion,
-        categoria: data.categoria,
-        proveedor: data.proveedor,
-        metodo_pago: data.metodo_pago,
-        comprobante: data.comprobante,
-        estado: "Registrado",
-      },
-    })
+    const body = (await request.json()) as CrearGastoInput
+    const gasto = await createGasto(body)
 
     return NextResponse.json(gasto)
   } catch (error) {

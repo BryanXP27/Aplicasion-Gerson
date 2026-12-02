@@ -1,6 +1,10 @@
-import { NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
+import { type NextRequest, NextResponse } from "next/server"
 import { requireAuth } from "@/lib/middleware-auth"
+import {
+  type CrearPresupuestoInput,
+  createPresupuesto,
+  listPresupuestos,
+} from "@/lib/services/finanzas.service"
 
 export async function GET() {
   const auth = await requireAuth(["Admin", "Cajero"])
@@ -9,18 +13,9 @@ export async function GET() {
   }
 
   try {
-    const presupuestos = await (prisma as any).presupuestos.findMany({
-      orderBy: { fecha_inicio: "desc" },
-    })
-    
-    // Convertir montos a números
-    const presupuestosFormatted = presupuestos.map((presupuesto: any) => ({
-      ...presupuesto,
-      monto_total: Number(presupuesto.monto_total),
-      monto_usado: Number(presupuesto.monto_usado),
-    }))
-    
-    return NextResponse.json(presupuestosFormatted)
+    const presupuestos = await listPresupuestos()
+
+    return NextResponse.json(presupuestos)
   } catch (error) {
     console.error("Error:", error)
     return NextResponse.json({ error: "Error al obtener presupuestos" }, { status: 500 })
@@ -34,19 +29,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const data = await request.json()
-
-    const presupuesto = await (prisma as any).presupuestos.create({
-      data: {
-        nombre: data.nombre,
-        monto_total: data.monto_total,
-        monto_usado: 0,
-        categoria: data.categoria,
-        fecha_inicio: new Date(data.fecha_inicio),
-        fecha_fin: new Date(data.fecha_fin),
-        estado: "Activo",
-      },
-    })
+    const body = (await request.json()) as CrearPresupuestoInput
+    const presupuesto = await createPresupuesto(body)
 
     return NextResponse.json(presupuesto)
   } catch (error) {
