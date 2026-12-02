@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { prisma } from "@/lib/prisma"
-import { requireAuth, Rol, EstadoMesa } from "@/lib/middleware-auth"
+import { requireAuth, Rol } from "@/lib/middleware-auth"
 import { withMetrics } from "@/lib/with-metrics"
+import { MesaError, type CrearMesaInput, createMesa, listMesas } from "@/lib/services/mesas.service"
 
 async function getHandler(request: NextRequest) {
   const auth = await requireAuth(
@@ -13,18 +13,7 @@ async function getHandler(request: NextRequest) {
   }
 
   try {
-    const mesasRaw = await prisma.mesas.findMany({
-      orderBy: { numero_mesa: "asc" },
-    })
-
-    const mesas = mesasRaw
-      .filter((mesa) => mesa.numero_mesa > 0)
-      .map((mesa) => ({
-        id: mesa.id_mesa.toString(),
-        numero: mesa.numero_mesa,
-        capacidad: mesa.capacidad_mesa,
-        estado: mesa.estado_mesa,
-      }))
+    const mesas = await listMesas()
 
     return NextResponse.json(mesas)
   } catch (error) {
@@ -45,33 +34,15 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const { numero, capacidad } = await request.json()
+    const body = (await request.json()) as CrearMesaInput
+    const mesa = await createMesa(body)
 
-    if (!numero || !capacidad) {
-      return NextResponse.json({ error: "Número y capacidad son requeridos" }, { status: 400 })
-    }
-
-    const existingMesa = await prisma.mesas.findUnique({ where: { numero_mesa: numero } })
-
-    if (existingMesa) {
-      return NextResponse.json({ error: "Ya existe una mesa con ese número" }, { status: 400 })
-    }
-
-    const mesa = await prisma.mesas.create({
-      data: {
-        numero_mesa: numero,
-        capacidad_mesa: capacidad,
-        estado_mesa: EstadoMesa.LIBRE,
-      },
-    })
-
-    return NextResponse.json({
-      id: mesa.id_mesa.toString(),
-      numero: mesa.numero_mesa,
-      capacidad: mesa.capacidad_mesa,
-      estado: mesa.estado_mesa,
-    })
+    return NextResponse.json(mesa)
   } catch (error) {
+    if (error instanceof MesaError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
+
     console.error("Error creando mesa:", error)
     return NextResponse.json({ error: "Error al crear mesa" }, { status: 500 })
   }

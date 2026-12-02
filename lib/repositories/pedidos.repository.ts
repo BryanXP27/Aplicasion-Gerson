@@ -51,6 +51,10 @@ export const pedidosRepository = {
     })
   },
 
+  findById(id: number) {
+    return prisma.pedidos.findUnique({ where: { id_pedido: id } })
+  },
+
   findByIdWithMesas(id: number) {
     return prisma.pedidos.findUnique({
       where: { id_pedido: id },
