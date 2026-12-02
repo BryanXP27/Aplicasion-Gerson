@@ -58,6 +58,27 @@ export const pedidosRepository = {
     })
   },
 
+  findByIdWithDetalles(id: number) {
+    return prisma.pedidos.findUnique({
+      where: { id_pedido: id },
+      include: { detallepedido: true },
+    })
+  },
+
+  /**
+   * Marca el pedido como pagado solo si sigue servido. El `where` con estado
+   * evita que dos cajas cobren el mismo pedido a la vez.
+   */
+  markPaidIfServed(tx: Db, id: number) {
+    return tx.pedidos.updateMany({
+      where: {
+        id_pedido: id,
+        estado_pedido: { in: ["SERVIDO", "Servido"] },
+      },
+      data: { estado_pedido: "PAGADO" },
+    })
+  },
+
   createForUser(input: { mesaId: number; userId: number; observaciones?: string | null }) {
     return prisma.pedidos.create({
       data: {
