@@ -21,6 +21,7 @@ jest.mock('../lib/middleware-auth', () => ({
 }));
 
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const mesaParams = (mesaId: string) => ({ params: Promise.resolve({ mesaId }) });
 const req = () => new NextRequest('http://localhost/api/pedidos');
 
 describe('Consultas de pedidos', () => {
@@ -70,7 +71,7 @@ describe('Consultas de pedidos', () => {
   it('devuelve null si la mesa no tiene pedido activo', async () => {
     prismaMock.pedidos.findFirst.mockResolvedValue(null);
 
-    const res = await getMesaActiva(req(), params('3'));
+    const res = await getMesaActiva(req(), mesaParams('3'));
     const data = await res.json();
 
     expect(res.status).toBe(200);
@@ -87,7 +88,7 @@ describe('Consultas de pedidos', () => {
       detallepedido: [{ subtotal: '15.50' }, { subtotal: '4.50' }],
     } as any);
 
-    const res = await getMesaActiva(req(), params('2'));
+    const res = await getMesaActiva(req(), mesaParams('2'));
     const data = await res.json();
 
     expect(res.status).toBe(200);

@@ -1,3 +1,4 @@
+import { prisma } from "@/lib/prisma"
 import type { Db } from "@/lib/repositories/db"
 
 export type ProductoBloqueado = {
@@ -8,7 +9,73 @@ export type ProductoBloqueado = {
   precio_produc: number | string
 }
 
+export type ProductoRaw = {
+  id_produc: number
+  nombre_produc: string
+  descripcion_produc: string | null
+  precio_produc: number | string
+  categoria_produc: string
+  estado_produc: string
+  stock_produc: number | null
+  controlar_stock: boolean | null
+  vencimiento_produc: Date
+}
+
 export const productosRepository = {
+  /** Filas completas, incluido `controlar_stock`, vía SQL crudo. */
+  listRawOrderedByName() {
+    return prisma.$queryRaw<ProductoRaw[]>`
+      SELECT * FROM "productos" ORDER BY "nombre_produc" ASC
+    `
+  },
+
+  findRawById(id: number) {
+    return prisma.$queryRaw<ProductoRaw[]>`
+      SELECT * FROM "productos" WHERE "id_produc" = ${id}
+    `
+  },
+
+  create(data: {
+    nombre_produc: string
+    descripcion_produc: string
+    precio_produc: number
+    categoria_produc: string
+    estado_produc: string
+    vencimiento_produc: Date
+  }) {
+    return prisma.productos.create({ data })
+  },
+
+  update(
+    id: number,
+    data: {
+      nombre_produc: string
+      descripcion_produc: string
+      precio_produc: number
+      categoria_produc: string
+      estado_produc: string
+      vencimiento_produc: Date
+    }
+  ) {
+    return prisma.productos.update({ where: { id_produc: id }, data })
+  },
+
+  deleteById(id: number) {
+    return prisma.productos.delete({ where: { id_produc: id } })
+  },
+
+  setStockRaw(id: number, stock: number) {
+    return prisma.$executeRaw`
+      UPDATE "productos" SET "stock_produc" = ${stock} WHERE "id_produc" = ${id}
+    `
+  },
+
+  setControlarStockRaw(id: number, controlarStock: boolean) {
+    return prisma.$executeRaw`
+      UPDATE "productos" SET "controlar_stock" = ${controlarStock} WHERE "id_produc" = ${id}
+    `
+  },
+
   /**
    * Lee el producto con `SELECT ... FOR UPDATE` para que el stock no cambie
    * entre la validación y el descuento. Debe usarse dentro de una transacción.
