@@ -44,6 +44,47 @@ export const pedidosRepository = {
     })
   },
 
+  /** Pedidos del día que cocina debe ver, del más antiguo al más nuevo. */
+  findCocinaDelDia(start: Date, end: Date) {
+    return prisma.pedidos.findMany({
+      where: {
+        fecha_pedido: { gte: start, lt: end },
+        estado_pedido: { in: ["EN_PREPARACION", "EN_PROCESO", "LISTO_PARA_RECOGER"] },
+      },
+      include: includeParaLista,
+      orderBy: { fecha_pedido: "asc" },
+    })
+  },
+
+  /** Pedido abierto de una mesa (sin contar estados finalizados). */
+  findActiveByMesa(idMesa: number, estadosFinales: string[]) {
+    return prisma.pedidos.findFirst({
+      where: {
+        id_mesa: idMesa,
+        estado_pedido: { notIn: estadosFinales },
+      },
+      include: {
+        detallepedido: { include: { productos: true } },
+      },
+      orderBy: { fecha_pedido: "desc" },
+    })
+  },
+
+  /** Pedido con todo lo necesario para imprimir el ticket de delivery. */
+  findForTicketDelivery(id: number) {
+    return prisma.pedidos.findUnique({
+      where: { id_pedido: id },
+      include: {
+        pedido_delivery: true,
+        detallepedido: { include: { productos: true } },
+        mesas: true,
+        usuarios: {
+          select: { nombre_user: true, apellido_user: true },
+        },
+      },
+    })
+  },
+
   findByIdWithRelations(id: number) {
     return prisma.pedidos.findUnique({
       where: { id_pedido: id },
